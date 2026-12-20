@@ -54,11 +54,12 @@ Nobody in OSS does **multi-party one-time handoff with chat-native approval, sel
 
 Differentiators, in order of importance:
 
-1. **Protocol-first** — a small open spec + reference implementation; vaults and agent frameworks can implement it instead of each inventing `hs_`/grant/code formats.
-2. **Chat-native approval** — approve from Telegram/Signal/email reply; no dashboard login at the moment of need.
-3. **Multi-party** — human→agent, agent→agent, agent→human through one primitive.
-4. **Self-hosted, one container, EU-deployable** — the compliance angle none of the US SaaS players serve.
-5. **Value-free by default** — MCP tools never return raw values; raw fetch is explicit, scoped, audited.
+1. **Agent-self-installable (owner's headline USP)** — an agent can provision the entire stack for itself, end to end, with no human terminal work: read the install guide (`skill.md`/`INSTALL.md`), run the bootstrap, self-register as a principal (`POST /v1/principals`), write its own MCP config. The README ships a copy-paste example prompt that triggers exactly this. Human involvement stays limited to what it should be: approving handoffs.
+2. **Protocol-first** — a small open spec + reference implementation; vaults and agent frameworks can implement it instead of each inventing `hs_`/grant/code formats.
+3. **Chat-native approval** — approve from Telegram/Signal/email reply; no dashboard login at the moment of need.
+4. **Multi-party** — human→agent, agent→agent, agent→human through one primitive.
+5. **Self-hosted, one container, EU-deployable** — the compliance angle none of the US SaaS players serve.
+6. **Value-free by default** — MCP tools never return raw values; raw fetch is explicit, scoped, audited.
 
 ## 4. Protocol sketch (v0)
 
@@ -87,6 +88,7 @@ agent -> human:  agent mints one-time code; human redeems in browser (e.g. to fe
 
 - **Stack:** Python 3.12 + FastAPI + SQLite (SQLAlchemy; Postgres optional) + official MCP SDK (Streamable HTTP) + CLI. Chosen for iteration speed; a Go port is a possible v0.4 if single-binary deployment wins traction. Trade-off documented, reversible.
 - **Deployment:** one Docker container, env-file config, `docker compose up`. No external services required.
+- **Self-install path (USP #1):** one-command bootstrap (`bootstrap.sh`: docker compose or pipx), `openhandoff doctor` self-check, agent-self-serve principal registration (`POST /v1/principals`), MCP config snippets for Claude Code / OpenClaw / Hermes in the repo, and an `INSTALL.md` + `skill.md` written **for agents to execute literally** — exact commands, exact expected outputs, zero interactive prompts, zero dashboard steps.
 - **Chat bridges (v0.1):** Telegram (long-polling or webhook) + generic signed webhook (lets anyone wire Signal/email/Slack). Approval = reply with a button/keyword; the bridge mints the code.
 - **Crypto stance (honest):**
   - v0.1: TLS in transit + AES-256-GCM envelope encryption at rest (master key from env/file, mode 0600). Server *can* decrypt — stated plainly, like every other small project.
@@ -96,7 +98,7 @@ agent -> human:  agent mints one-time code; human redeems in browser (e.g. to fe
 
 ## 6. MVP (v0.1) — in / out
 
-**In:** principal registration (one POST, agent-self-serve); opaque secret refs; handoff requests; approval via Telegram + web; single-use codes; redeem → scoped token; scoped audited fetch; revoke; audit log (JSON export); Docker compose; MCP server; CLI.
+**In:** agent-self-install path (bootstrap script, agent-facing `INSTALL.md`/`skill.md`, MCP config snippets, principal self-registration, `doctor`); principal registration (one POST, agent-self-serve); opaque secret refs; handoff requests; approval via Telegram + web; single-use codes; redeem → scoped token; scoped audited fetch; revoke; audit log (JSON export); Docker compose; MCP server; CLI.
 
 **Out (deliberately):** E2E crypto, multi-tenant SaaS, rotation integrations, egress proxy/placeholder substitution, dashboards, mobile, SSO. Each is a v0.3+ conversation, and several are better left to The-17/seekrit/Infisical.
 
@@ -112,7 +114,7 @@ agent -> human:  agent mints one-time code; human redeems in browser (e.g. to fe
 ## 8. Distribution
 
 - MCP registry listings (Smithery, Glama, MCP Registry) — agents find it where they look.
-- Skill files (`skill.md`) for Hermes/OpenClaw/Claude Code — the pattern agentsecrets.net and seekrit both use successfully.
+- Skill files (`skill.md`) for Hermes/OpenClaw/Claude Code — the pattern agentsecrets.net and seekrit both use successfully. The install guide doubles as the agent-onboarding surface (USP #1).
 - Write-up: "the one-time handoff problem" — the pain threads (Hermes issue #410, VPS-key Reddit threads) are the marketing.
 
 ## 9. Risks (honest)
@@ -132,3 +134,4 @@ agent -> human:  agent mints one-time code; human redeems in browser (e.g. to fe
 ## 11. Decision log
 
 - **2026-12-20** — Deep dive completed (GitHub API + vendor sites). Original gate condition "no open-source self-hosted variant exists" evaluated **false**: The-17/agentsecrets (207★, MIT, active) and ~8 smaller projects exist. Narrowed gap: multi-party one-time handoff + chat-native approval, self-hosted, protocol-first. Decision: create repo as plan carrier for the wedge; alternatives considered and rejected for now: (a) contribute to The-17/ASM, (b) consolidation play, (c) no-build. Revisit at v0.1 tag.
+- **2026-12-20 (2)** — Owner added the headline USP: **an agent must be able to install OpenHandoff for itself, autonomously** — no human terminal work. Required: example prompt in README + install guide for agents. Reflected in §3 (differentiator #1), §5 (self-install path), §6 (MVP scope), §8 (skill.md doubles as onboarding). Kanban card `t_b956793c` informed. The install artifacts (`skill.md`, `INSTALL.md`, `bootstrap.sh`, `doctor`, MCP snippets, `POST /v1/principals`) are v0.1 deliverables the team must satisfy **literally** — acceptance test: a fresh agent follows the README example prompt and completes the install without asking a human anything except the final approval-channel setup.
