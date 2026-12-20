@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments
+.venv/
+.env
+
+# Runtime data
+data/
+*.db
+
+# Tooling
+.pytest_cache/
+.coverage

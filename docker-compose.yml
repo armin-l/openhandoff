@@ -1,0 +1,14 @@
+# OpenHandoff v0.1 — local deployment
+# Static review only: the Docker daemon is not available in the dev sandbox.
+services:
+  openhandoff:
+    build: .
+    image: openhandoff:0.1
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # Persist the default SQLite database (OH_DB_URL=sqlite:////app/data/openhandoff.db)
+      - ./data:/app/data
+    restart: unless-stopped

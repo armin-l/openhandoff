@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openhandoff"
+version = "0.1.0"
+description = "Open, self-hosted one-time handoff protocol for credentials between humans and AI agents"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "sqlalchemy>=2.0",
+    "cryptography>=42",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+]
+
+[tool.setuptools.packages.find]
+include = ["openhandoff*"]
+
+[project.scripts]
+oh = "openhandoff.cli:main"
+openhandoff = "openhandoff.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
