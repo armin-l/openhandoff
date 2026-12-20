@@ -1,4 +1,11 @@
-"""Handoff request / approve / deny / redeem flow."""
+"""Handoff request / approve / deny / redeem flow.
+
+The approve/deny logic lives in :mod:`openhandoff.service` so the REST
+layer, the MCP tools and the approval bridges (Telegram, signed webhook,
+web page) all share one implementation. Approve/deny additionally accept
+a valid ``?sig=`` query parameter (HMAC over ``"<handoff_id>:<action>"``)
+as an alternative to the bearer token — see the webhook bridge.
+"""
 
 from __future__ import annotations
 
@@ -9,11 +16,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import service
 from ..audit import AuditLog
+from ..bridges import notify as bridges_notify
 from ..crypto import CryptoEngine, Envelope
-from ..models import Grant, HandoffCode, HandoffRequest, SecretRef, utcnow
-from ..tokens import hash_token, new_handoff_code, new_scoped_token
-from .auth import PrincipalDep, SessionDep, get_crypto
+from ..models import Grant, HandoffCode, HandoffRequest, Principal, SecretRef, utcnow
+from ..tokens import hash_token, new_scoped_token
+from .auth import (
+    PrincipalDep,
+    SessionDep,
+    get_crypto,
+    optional_principal_dep,
+)
 
 router = APIRouter(tags=["handoffs"])
 _audit = AuditLog()
@@ -66,34 +80,11 @@ def create_handoff(
     principal=PrincipalDep,
     session: Session = SessionDep,
 ) -> dict:
-    row = (
-        session.query(SecretRef)
-        .filter(SecretRef.ref == body.secret_ref)
-        .one_or_none()
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Unknown secret ref")
-    if row.revoked_at is not None:
-        raise HTTPException(status_code=410, detail="Secret revoked")
-
-    req = HandoffRequest(
-        requester_id=principal.id,
-        secret_ref_id=row.id,
-        reason=body.reason,
-        state="pending",
-    )
-    session.add(req)
-    session.commit()
-    _audit.log(
-        session,
-        principal.id,
-        "handoff.request",
-        "handoff_request",
-        req.id,
-        "ok",
-        {"secret_ref": body.secret_ref, "reason": body.reason},
-    )
-    return {"id": req.id, "state": "pending"}
+    info = service.create_request(session, principal, body.secret_ref, body.reason)
+    # Fan the value-free request metadata out to the configured approval
+    # channels (webhook / Telegram). Never blocks or fails this request.
+    bridges_notify.notify_new_request(info)
+    return {"id": info["id"], "state": info["state"]}
 
 
 @router.get("/handoffs")
@@ -184,92 +175,38 @@ def handoff_detail(
 def approve_handoff(
     handoff_id: str,
     request: Request,
-    principal=PrincipalDep,
+    sig: str | None = None,
+    principal: Principal | None = Depends(optional_principal_dep),
     session: Session = SessionDep,
     crypto: CryptoEngine = Depends(get_crypto),
 ) -> dict:
-    req = session.get(HandoffRequest, handoff_id)
-    if req is None:
-        raise HTTPException(status_code=404, detail="Unknown handoff request")
-    if principal.id == req.requester_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Requester cannot approve their own request",
-        )
-    if req.state != "pending":
-        raise HTTPException(
-            status_code=409, detail=f"Request is {req.state}, not pending"
-        )
-    secret = session.get(SecretRef, req.secret_ref_id)
-    if secret is None:
-        raise HTTPException(status_code=404, detail="Secret ref missing")
-
-    plain = new_handoff_code()
-    env = crypto.encrypt_value(plain.encode("utf-8"))
-    ttl = request.app.state.settings.code_ttl
-    code_row = HandoffCode(
-        request_id=req.id,
-        receiver_id=req.requester_id,
-        code_hash=hash_token(plain),
-        dek_wrapped=env.dek_wrapped,
-        nonce_wrap=env.nonce_wrap,
-        ciphertext=env.ciphertext,
-        nonce_ct=env.nonce_ct,
-        state="valid",
-        expires_at=utcnow() + timedelta(seconds=ttl),
-    )
-    req.state = "approved"
-    req.decided_at = utcnow()
-    req.approver_id = principal.id
-    session.add(code_row)
-    session.commit()
-    _audit.log(
-        session,
-        principal.id,
-        "handoff.approve",
-        "handoff_request",
-        req.id,
-        "ok",
-        {"secret_ref": secret.ref, "key_name": secret.key_name},
+    actor = service.resolve_approver(
+        request, session, handoff_id, "approve", sig, principal
     )
     # The plaintext code is returned once, for delivery over the approval
     # channel; at rest it is envelope-encrypted.
-    return {"code": plain, "expires_at": _iso(code_row.expires_at)}
+    return service.approve_request(
+        session,
+        crypto,
+        handoff_id,
+        actor,
+        request.app.state.settings.code_ttl,
+    )
 
 
 @router.post("/handoffs/{handoff_id}/deny")
 def deny_handoff(
     handoff_id: str,
-    body: DenyIn,
-    principal=PrincipalDep,
+    request: Request,
+    sig: str | None = None,
+    body: DenyIn | None = None,
+    principal: Principal | None = Depends(optional_principal_dep),
     session: Session = SessionDep,
 ) -> dict:
-    req = session.get(HandoffRequest, handoff_id)
-    if req is None:
-        raise HTTPException(status_code=404, detail="Unknown handoff request")
-    if principal.id == req.requester_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Requester cannot deny their own request",
-        )
-    if req.state != "pending":
-        raise HTTPException(
-            status_code=409, detail=f"Request is {req.state}, not pending"
-        )
-    req.state = "denied"
-    req.decided_at = utcnow()
-    req.approver_id = principal.id
-    session.commit()
-    _audit.log(
-        session,
-        principal.id,
-        "handoff.deny",
-        "handoff_request",
-        req.id,
-        "ok",
-        {"reason": body.reason},
+    actor = service.resolve_approver(
+        request, session, handoff_id, "deny", sig, principal
     )
-    return {"id": req.id, "state": "denied"}
+    return service.deny_request(session, handoff_id, actor, body.reason if body else "")
 
 
 @router.post("/handoffs/redeem")

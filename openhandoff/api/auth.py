@@ -59,6 +59,30 @@ SessionDep = Depends(session_dep)
 PrincipalDep = Depends(principal_dep)
 
 
+def optional_principal_dep(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    session: Session = Depends(session_dep),
+) -> Principal | None:
+    """Like :func:`principal_dep` but returns None when no bearer is sent.
+
+    Used by approve/deny, which additionally accept a valid ``?sig=``
+    approval-link signature instead of a bearer token. An UNKNOWN token
+    is still a hard 401 — only the absence of credentials is tolerated.
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    principal = (
+        session.query(Principal)
+        .filter(Principal.token_hash == hash_token(credentials.credentials))
+        .one_or_none()
+    )
+    if principal is None:
+        raise HTTPException(
+            status_code=401, detail="Unknown principal token", headers=_UNAUTH
+        )
+    return principal
+
+
 def refresh_grant(session: Session, grant: Grant) -> Grant:
     """Lazy expiry: flip an active grant to expired once past expires_at.
 

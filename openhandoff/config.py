@@ -8,6 +8,20 @@ Environment variables:
     OH_CODE_TTL         Handoff code TTL in seconds (default 600)
     OH_TOKEN_TTL        Scoped token TTL in seconds (default 86400)
 
+Approval channels (Unit 3 — all optional, all off by default):
+    OH_TELEGRAM_ENABLED         Enable the Telegram bridge (bool)
+    OH_TELEGRAM_BOT_TOKEN       Telegram bot token (from @BotFather)
+    OH_TELEGRAM_ALLOWED_CHAT_IDS  Comma-separated chat ids allowed to approve
+    OH_APPROVER_PRINCIPAL_ID    Principal channel approvals act as; without it
+                                a synthetic service principal named "telegram"
+                                is used (token never disclosed)
+    OH_WEBHOOK_URL              Generic outbound webhook URL for handoff.request
+    OH_WEBHOOK_SECRET           HMAC-SHA256 secret for webhook signatures and
+                                for inbound ?sig= approval links
+    OH_PUBLIC_URL               Public base URL of this server, used to build
+                                approve/deny URLs shipped in webhook payloads
+                                and web approval pages
+
 Either OH_MASTER_KEY or OH_MASTER_KEY_FILE must be set, not both.
 """
 
@@ -25,6 +39,9 @@ from typing import Mapping
 DEFAULT_DB_URL = "sqlite:///./data/openhandoff.db"
 DEFAULT_CODE_TTL = 600
 DEFAULT_TOKEN_TTL = 86400
+DEFAULT_PUBLIC_URL = "http://127.0.0.1:8000"
+
+_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 _HEX32_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
@@ -74,6 +91,15 @@ class Settings:
     master: bytes = field(repr=False, default=b"")
     code_ttl: int = DEFAULT_CODE_TTL
     token_ttl: int = DEFAULT_TOKEN_TTL
+    # Approval channels (Unit 3). All optional; defaults keep Units 1/2
+    # behaviour exactly as it was.
+    telegram_enabled: bool = False
+    telegram_bot_token: str = field(default="", repr=False)
+    telegram_allowed_chat_ids: tuple[str, ...] = ()
+    approver_principal_id: str = ""
+    webhook_url: str = ""
+    webhook_secret: str = field(default="", repr=False)
+    public_url: str = DEFAULT_PUBLIC_URL
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -104,4 +130,23 @@ class Settings:
         if code_ttl < 0 or token_ttl < 0:
             raise ConfigError("OH_CODE_TTL / OH_TOKEN_TTL must be >= 0")
 
-        return cls(db_url, master, code_ttl, token_ttl)
+        telegram_enabled = (env.get("OH_TELEGRAM_ENABLED") or "").strip().lower() in _TRUTHY
+        chat_ids = tuple(
+            part.strip()
+            for part in (env.get("OH_TELEGRAM_ALLOWED_CHAT_IDS") or "").split(",")
+            if part.strip()
+        )
+
+        return cls(
+            db_url,
+            master,
+            code_ttl,
+            token_ttl,
+            telegram_enabled=telegram_enabled,
+            telegram_bot_token=(env.get("OH_TELEGRAM_BOT_TOKEN") or "").strip(),
+            telegram_allowed_chat_ids=chat_ids,
+            approver_principal_id=(env.get("OH_APPROVER_PRINCIPAL_ID") or "").strip(),
+            webhook_url=(env.get("OH_WEBHOOK_URL") or "").strip(),
+            webhook_secret=(env.get("OH_WEBHOOK_SECRET") or "").strip(),
+            public_url=(env.get("OH_PUBLIC_URL") or DEFAULT_PUBLIC_URL).strip(),
+        )
