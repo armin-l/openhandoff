@@ -26,5 +26,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["openhandoff*"]
 
+[project.scripts]
+oh = "openhandoff.cli:main"
+openhandoff = "openhandoff.cli:main"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
