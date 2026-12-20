@@ -216,8 +216,10 @@ def test_doctor_detects_live_server(clean_env, tmp_path, capsys):
         assert "FAIL" not in out
         assert f"{cli.OK} server /healthz ok" in out
         assert "0.1.0" in out  # version reported from /healthz
-        # /mcp is not part of this unit — must be INFO, never a failure
-        assert "MCP endpoint /mcp not reachable" in out
+        # U2: /mcp now ships; the unauthenticated initialize probe must be
+        # answered with 401 (auth enforced) and reported as OK — never FAIL.
+        assert "MCP endpoint /mcp reachable" in out
+        assert "(auth enforced)" in out
     finally:
         server.should_exit = True
         thread.join(timeout=10)
