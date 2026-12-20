@@ -1,7 +1,20 @@
 # OpenHandoff — Plan (v0, 2026-12-20)
 
-> **Status:** decision record + product plan. No code yet.
+> **Status:** decision record + product plan. The v0.1 reference implementation is in progress on branch `feat/v0.1` (see the open PR); README.md, INSTALL.md and skill.md ship with it.
 > **One-liner:** an open, self-hosted one-time handoff protocol for credentials between humans and AI agents.
+
+---
+
+## What this product is NOT
+
+**Not a vault. Not a proxy. Not Bitwarden-coupled. The handoff layer only.**
+
+These boundaries are product decisions, stated up front because the agent-secrets space is crowded and this project deliberately stays small:
+
+1. **No Bitwarden — anywhere.** No Bitwarden dependency, integration, or coupling of any kind. The distinction from Bitwarden-coupled brokers (e.g. otscup/secrets-broker) is explicit and intentional: secret storage is deliberately *not* the product core. The server holds only opaque references and grants; the actual value source stays with the operator (their own vault, env file, or secret manager). OpenHandoff works *alongside* any vault — including Bitwarden — but never requires one.
+2. **A narrow niche on purpose.** Only the handoff step: a human approves, and the requester receives a one-time, expiring, scoped grant. **No vault product, no secrets-store product, no egress/placeholder proxy** (seekrit-style territory), **no IAM/SaaS platform** (Gazebo/Raytio territory).
+3. **Not these v0.1 (deliberately out — see §6):** no multi-tenant SaaS, no dashboard, no SSO, no end-to-end encryption (v0.3), no rotation integrations, no mobile app, no rotation engine.
+4. **The value-handling rule is non-negotiable (PLAN §4):** the protocol moves *references and grants*, never values. The audit log never contains values. MCP tools never return raw values. A raw fetch is an explicit, audited REST endpoint whose output must be piped into the target process — never into model context, transcripts, or logs.
 
 ---
 
