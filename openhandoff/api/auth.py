@@ -92,3 +92,85 @@ def require_key_access(
         if grant.state == "active" and grant_covers_key(grant, key_name):
             return grant
     return None
+
+
+class Caller:
+    """Resolved bearer identity.
+
+    A bearer token is either a principal token (``ohp_``), which resolves to a
+    :class:`Principal`, or a scoped token (``oh_``) minted by a handoff/direct
+    grant, which resolves to a :class:`Grant` (and its owning principal).
+    """
+
+    def __init__(self, principal: Principal | None, grant: Grant | None):
+        self.principal = principal
+        self.grant = grant
+
+    @property
+    def principal_id(self) -> str | None:
+        if self.principal is not None:
+            return self.principal.id
+        if self.grant is not None:
+            return self.grant.principal_id
+        return None
+
+
+def caller_dep(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    session: Session = Depends(session_dep),
+) -> Caller:
+    """Resolve the bearer token to a principal or a scoped grant (401 else)."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=401, detail="Missing bearer token", headers=_UNAUTH
+        )
+    token_hash = hash_token(credentials.credentials)
+
+    grant = (
+        session.query(Grant)
+        .filter(Grant.token_hash == token_hash)
+        .one_or_none()
+    )
+    if grant is not None:
+        refresh_grant(session, grant)
+        principal = (
+            session.query(Principal)
+            .filter(Principal.id == grant.principal_id)
+            .one_or_none()
+        )
+        return Caller(principal, grant)
+
+    principal = (
+        session.query(Principal)
+        .filter(Principal.token_hash == token_hash)
+        .one_or_none()
+    )
+    if principal is not None:
+        return Caller(principal, None)
+
+    raise HTTPException(
+        status_code=401, detail="Unknown bearer token", headers=_UNAUTH
+    )
+
+
+CallerDep = Depends(caller_dep)
+
+
+def caller_can_read(
+    session: Session, caller: Caller, key_name: str
+) -> Grant | None:
+    """The active grant authorising ``caller`` to read ``key_name``, else None.
+
+    A scoped-token caller is authorised iff that very grant is active and
+    covers the key. A principal-token caller needs some active grant covering
+    the key (their own principal token carries no scope by itself).
+    """
+    if caller.grant is not None:
+        if caller.grant.state == "active" and grant_covers_key(
+            caller.grant, key_name
+        ):
+            return caller.grant
+        return None
+    if caller.principal is None:
+        return None
+    return require_key_access(session, caller.principal, key_name)

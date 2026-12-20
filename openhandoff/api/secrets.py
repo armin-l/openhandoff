@@ -11,7 +11,13 @@ from ..audit import AuditLog
 from ..crypto import CryptoEngine, Envelope
 from ..models import SecretRef, utcnow
 from ..tokens import new_secret_ref
-from .auth import PrincipalDep, SessionDep, get_crypto, require_key_access
+from .auth import (
+    CallerDep,
+    PrincipalDep,
+    SessionDep,
+    caller_can_read,
+    get_crypto,
+)
 
 router = APIRouter(tags=["secrets"])
 _audit = AuditLog()
@@ -63,17 +69,18 @@ def store_secret(
 @router.get("/secrets/{ref}/raw")
 def fetch_raw(
     ref: str,
-    principal=PrincipalDep,
+    caller=CallerDep,
     session: Session = SessionDep,
     crypto: CryptoEngine = Depends(get_crypto),
 ) -> JSONResponse:
+    actor_id = caller.principal_id
     row = (
         session.query(SecretRef).filter(SecretRef.ref == ref).one_or_none()
     )
     if row is None:
         _audit.log(
             session,
-            principal.id,
+            actor_id,
             "secret.fetch",
             "secret_ref",
             ref,
@@ -84,7 +91,7 @@ def fetch_raw(
     if row.revoked_at is not None:
         _audit.log(
             session,
-            principal.id,
+            actor_id,
             "secret.fetch",
             "secret_ref",
             row.id,
@@ -93,11 +100,11 @@ def fetch_raw(
         )
         raise HTTPException(status_code=410, detail="Secret revoked")
 
-    grant = require_key_access(session, principal, row.key_name)
+    grant = caller_can_read(session, caller, row.key_name)
     if grant is None:
         _audit.log(
             session,
-            principal.id,
+            actor_id,
             "secret.fetch",
             "secret_ref",
             row.id,
@@ -126,7 +133,7 @@ def fetch_raw(
 
     _audit.log(
         session,
-        principal.id,
+        actor_id,
         "secret.fetch",
         "secret_ref",
         row.id,
