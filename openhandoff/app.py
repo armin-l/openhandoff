@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from . import __version__
 from .api.app import api_router
+from .api.mcp import router as mcp_router
 from .config import Settings
 from .crypto import CryptoEngine
 from .db import Database
@@ -25,6 +26,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = Database(settings.db_url)
     app.state.crypto = CryptoEngine(settings.master)
     app.include_router(api_router)
+    # MCP endpoint (value-free tools) — mounted at the app root as POST /mcp.
+    app.include_router(mcp_router)
 
     @app.get("/healthz")
     def healthz() -> dict:

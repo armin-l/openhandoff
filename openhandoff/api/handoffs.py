@@ -112,12 +112,26 @@ def list_handoffs(
         .order_by(HandoffRequest.created_at)
         .all()
     )
+    # key_name/secret_ref are ADDITIVE metadata fields (U2): the MCP
+    # list_requests tool needs to show which key a request is about without
+    # ever exposing the secret value. One batched lookup, no N+1 queries.
+    ref_ids = {r.secret_ref_id for r in rows}
+    secrets_by_id: dict[str, SecretRef] = {}
+    if ref_ids:
+        for sec in session.query(SecretRef).filter(SecretRef.id.in_(ref_ids)).all():
+            secrets_by_id[sec.id] = sec
     return [
         {
             "id": r.id,
             "state": r.state,
             "reason": r.reason,
             "requester_id": r.requester_id,
+            "secret_ref": secrets_by_id[r.secret_ref_id].ref
+            if r.secret_ref_id in secrets_by_id
+            else None,
+            "key_name": secrets_by_id[r.secret_ref_id].key_name
+            if r.secret_ref_id in secrets_by_id
+            else None,
             "created_at": _iso(r.created_at),
             "decided_at": _iso(r.decided_at),
         }
