@@ -180,7 +180,7 @@ The MCP endpoint is `POST $SERVER/mcp` (JSON-RPC 2.0), authenticated with your p
       "type": "http",
       "url": "<SERVER_URL>/mcp",
       "headers": {
-        "Authorization": "***"
+        "Authorization": "Bearer <OH_PRINCIPAL_TOKEN>"
       }
     }
   }
@@ -196,7 +196,7 @@ The MCP endpoint is `POST $SERVER/mcp` (JSON-RPC 2.0), authenticated with your p
       "type": "http",
       "url": "<SERVER_URL>/mcp",
       "headers": {
-        "Authorization": "***"
+        "Authorization": "Bearer <OH_PRINCIPAL_TOKEN>"
       }
     }
   }
@@ -210,7 +210,7 @@ mcp_servers:
   openhandoff:
     url: "<SERVER_URL>/mcp"
     headers:
-      Authorization: "***"
+      Authorization: "Bearer <OH_PRINCIPAL_TOKEN>"
 ```
 
 Restart/reload your agent framework if required. The five tools you get: `list_requests`, `create_request`, `get_my_grants`, `revoke`, `audit_query` — all value-free by design. There is deliberately **no** raw-fetch MCP tool; raw fetch is the explicit REST endpoint below.

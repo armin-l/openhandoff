@@ -120,8 +120,8 @@ Every step lands in an append-only, value-free audit log (actor, action, target 
 | `POST /v1/handoffs` | principal | Create a handoff request `{secret_ref, reason}` |
 | `GET /v1/handoffs` | principal | List own requests (value-free) |
 | `GET /v1/handoffs/{id}` | requester/receiver | Detail; the `hs_` code is visible only to the bound receiver while valid |
-| `POST /v1/handoffs/{id}/approve` | principal or `?sig=*** | Approve; mints the one-time code |
-| `POST /v1/handoffs/{id}/deny` | principal or `?sig=*** | Deny |
+| `POST /v1/handoffs/{id}/approve` | principal or `?sig=<hmac>` | Approve; mints the one-time code |
+| `POST /v1/handoffs/{id}/deny` | principal or `?sig=<hmac>` | Deny |
 | `POST /v1/handoffs/redeem` | principal | Redeem `hs_...` → scoped `oh_...` token |
 | `POST /v1/grants/mint` | agent/service | Mint a scoped grant for another principal (`read:*` scopes only in v0.1) |
 | `GET /v1/grants` | principal | List own grants |
@@ -163,8 +163,8 @@ Server URL resolution: `--server` > `OH_SERVER` env > `http://127.0.0.1:8000`. T
 All channels are optional and **off by default** — the core protocol works without any of them.
 
 - **Telegram** (`OH_TELEGRAM_ENABLED=1`, `OH_TELEGRAM_BOT_TOKEN`, `OH_TELEGRAM_ALLOWED_CHAT_IDS`): long-polling bot inside the server process; inline Approve/Deny buttons plus keyword fallback. Only allow-listed chat ids can decide.
-- **Signed webhook** (`OH_WEBHOOK_URL` + `OH_WEBHOOK_SECRET`): on every new request the server POSTs a value-free JSON event (`handoff_id`, `key_name`, `reason`, `requester_name`, `approve_url`, `deny_url`) with header `X-OH-Signature: sha256=<hmac>`; 3 attempts with exponential backoff. The approve/deny URLs carry `?sig=*** so any channel (Signal, email, Slack, …) can drive approvals. Set `OH_PUBLIC_URL` so the links point at your public server.
-- **Web page fallback**: `GET /approve/{handoff_id}?sig=*** renders a minimal, signature-gated approval page — no login, no dashboard. It never shows the `hs_` code; on approve, the code goes to the requester's channel only.
+- **Signed webhook** (`OH_WEBHOOK_URL` + `OH_WEBHOOK_SECRET`): on every new request the server POSTs a value-free JSON event (`handoff_id`, `key_name`, `reason`, `requester_name`, `approve_url`, `deny_url`) with header `X-OH-Signature: sha256=<hmac>`; 3 attempts with exponential backoff. The approve/deny URLs carry `?sig=<hmac>` so any channel (Signal, email, Slack, …) can drive approvals. Set `OH_PUBLIC_URL` so the links point at your public server.
+- **Web page fallback**: `GET /approve/{handoff_id}?sig=<hmac>` renders a minimal, signature-gated approval page — no login, no dashboard. It never shows the `hs_` code; on approve, the code goes to the requester's channel only.
 
 `OH_APPROVER_PRINCIPAL_ID` sets which principal channel approvals act as (audit actor).
 
