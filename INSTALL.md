@@ -4,6 +4,8 @@
 
 Prerequisites: `docker` + `docker compose` **or** Python ≥ 3.12 with `python3 -m venv` available. `curl` recommended.
 
+> **No Docker daemon (CI sandbox, agent VM, restricted container)?** See [REPRODUCE.md](REPRODUCE.md) — a verified from-scratch path: venv install, owner-drop-page setup, public exposure via tunnel, and a full end-to-end verification checklist.
+
 Set the server URL once (adjust if you deploy elsewhere):
 
 ```bash
