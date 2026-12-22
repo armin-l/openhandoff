@@ -28,6 +28,7 @@ from .api.mcp import router as mcp_router
 from .bridges import notify as bridges_notify
 from .bridges import telegram as telegram_bridge
 from .bridges import webhook as webhook_bridge
+from .bridges.ownerdrop import router as ownerdrop_router
 from .bridges.web import router as web_router
 from .config import Settings
 from .crypto import CryptoEngine
@@ -63,6 +64,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_router)
     # Web approval page (token-gated fallback channel) at /approve/...
     app.include_router(web_router)
+    # Owner secret drop page — mounted only when a drop token is set.
+    if settings.owner_drop_token:
+        app.include_router(ownerdrop_router)
 
     # Channel bridges: listeners receive value-free request metadata and
     # run in their own threads (see openhandoff.bridges.notify). Both are

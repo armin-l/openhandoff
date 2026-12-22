@@ -22,6 +22,14 @@ Approval channels (Unit 3 — all optional, all off by default):
                                 approve/deny URLs shipped in webhook payloads
                                 and web approval pages
 
+Owner drop page (optional, see bridges/ownerdrop.py):
+    OH_OWNER_DROP_TOKEN      Bearer value gating the /owner/drop link
+                                (page stays off when empty)
+    OH_DROP_REQUESTER_NAME   Principal name the drop page creates requests
+                                for (default hermes-agent)
+    OH_DROP_OWNER_NAME       Principal name secrets are stored under
+                                (default owner)
+
 Either OH_MASTER_KEY or OH_MASTER_KEY_FILE must be set, not both.
 """
 
@@ -100,6 +108,10 @@ class Settings:
     webhook_url: str = ""
     webhook_secret: str = field(default="", repr=False)
     public_url: str = DEFAULT_PUBLIC_URL
+    # Owner secret drop page (bridges/ownerdrop.py); off unless a token is set.
+    owner_drop_token: str = field(default="", repr=False)
+    drop_requester_name: str = "hermes-agent"
+    drop_owner_name: str = "owner"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -149,4 +161,7 @@ class Settings:
             webhook_url=(env.get("OH_WEBHOOK_URL") or "").strip(),
             webhook_secret=(env.get("OH_WEBHOOK_SECRET") or "").strip(),
             public_url=(env.get("OH_PUBLIC_URL") or DEFAULT_PUBLIC_URL).strip(),
+            owner_drop_token=(env.get("OH_OWNER_DROP_TOKEN") or "").strip(),
+            drop_requester_name=(env.get("OH_DROP_REQUESTER_NAME") or "hermes-agent").strip(),
+            drop_owner_name=(env.get("OH_DROP_OWNER_NAME") or "owner").strip(),
         )
