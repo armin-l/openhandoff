@@ -112,6 +112,9 @@ class Settings:
     owner_drop_token: str = field(default="", repr=False)
     drop_requester_name: str = "hermes-agent"
     drop_owner_name: str = "owner"
+    # Interactive API docs (/docs, /openapi.json) are OFF by default so a
+    # publicly reachable instance does not advertise its full API surface.
+    enable_docs: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -164,4 +167,5 @@ class Settings:
             owner_drop_token=(env.get("OH_OWNER_DROP_TOKEN") or "").strip(),
             drop_requester_name=(env.get("OH_DROP_REQUESTER_NAME") or "hermes-agent").strip(),
             drop_owner_name=(env.get("OH_DROP_OWNER_NAME") or "owner").strip(),
+            enable_docs=(env.get("OH_ENABLE_DOCS") or "").strip().lower() in _TRUTHY,
         )

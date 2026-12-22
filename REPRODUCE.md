@@ -195,3 +195,6 @@ requests). Prefer HTTPS in front, or keep the link private.
 7. **Tunnel logs lie** (see §9) → verify with a real request.
 8. **Docker path in sandboxes without a daemon**: `bootstrap.sh --docker`
    fails cleanly ("docker not found") → use `--venv` (this doc).
+9. **API docs are off by default**: `/docs`, `/redoc` and `/openapi.json`
+   return 404 unless `OH_ENABLE_DOCS=1` — a publicly reachable instance must
+   not advertise its full API surface (verified 404 after hardening).
