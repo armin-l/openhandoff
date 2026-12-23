@@ -20,7 +20,13 @@ from openhandoff.bridges import signing, telegram, webhook
 from openhandoff.config import Settings
 from openhandoff.models import AuditEvent, HandoffRequest, Principal
 
-from conftest import TEST_MASTER, auth, register, store_secret
+from conftest import (
+    TEST_MASTER,
+    TEST_REGISTRATION_TOKEN,
+    auth,
+    register,
+    store_secret,
+)
 
 # Shared HMAC secret used by the bridge tests (a test constant, not a
 # credential of any real deployment).
@@ -38,7 +44,11 @@ def _clean_bridge_registry():
 
 
 def make_settings(tmp_path, **kwargs) -> Settings:
-    base = dict(db_url=f"sqlite:///{tmp_path / 'oh-bridges.db'}", master=TEST_MASTER)
+    base = dict(
+        db_url=f"sqlite:///{tmp_path / 'oh-bridges.db'}",
+        master=TEST_MASTER,
+        registration_token=TEST_REGISTRATION_TOKEN,
+    )
     base.update(kwargs)
     return Settings(**base)
 

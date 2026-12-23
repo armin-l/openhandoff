@@ -85,11 +85,13 @@ curl -sS http://127.0.0.1:8000/healthz
 
 The drop page looks up the principal named `OH_DROP_REQUESTER_NAME` and
 returns **409 "Requester not registered"** when it does not exist. Register
-it first (name must match exactly):
+it first (name must match exactly). Registration is gated (H-01): send the
+enrollment token from the server's `.env` as a Bearer credential.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:8000/v1/principals \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OH_REGISTRATION_TOKEN" \
   -d '{"name":"hermes-agent","kind":"agent"}'
 ```
 
@@ -145,7 +147,8 @@ Full cycle to run against any instance (all 11 passed on a from-scratch
 instance):
 
 1. `GET /healthz` → 200
-2. `POST /v1/principals` → 200, `ohp_` token returned once
+2. `POST /v1/principals` (with `Authorization: Bearer <OH_REGISTRATION_TOKEN>`)
+   → 200, `ohp_` token returned once; without the enrollment token → 403 (H-01)
 3. `GET /owner/drop?t=*** → 200 with form
 4. `POST /owner/drop` (form: `t`, `key_name`, `value`, `reason`) → 200,
    approve link + `sref_` in body, **value not present in response**

@@ -206,6 +206,34 @@ def ensure_channel_approver(session: Session, settings) -> Principal:
     return principal
 
 
+def _require_decision_authority(
+    session: Session, settings, handoff_id: str, actor: Principal
+) -> None:
+    """K-01 AuthZ: only authorized principals may decide a handoff.
+
+    A bearer principal may approve/deny when it is the owner of the
+    secret behind the request, the explicitly configured approver
+    (``OH_APPROVER_PRINCIPAL_ID``), or the server's own channel-approver
+    identity. Identifying is not authorizing: a valid token for an
+    unrelated principal is a 403 here. Unknown handoff ids are left to
+    approve/deny_request, which answer 404 with the usual shape.
+    """
+    if settings.approver_principal_id and actor.id == settings.approver_principal_id:
+        return
+    if actor.name == SYNTHETIC_APPROVER_NAME and actor.kind == "service":
+        return  # server-provisioned channel identity (token never disclosed)
+    req = session.get(HandoffRequest, handoff_id)
+    if req is None:
+        return  # 404 comes from approve/deny_request
+    secret = session.get(SecretRef, req.secret_ref_id)
+    if secret is not None and secret.owner_id == actor.id:
+        return
+    raise HTTPException(
+        status_code=403,
+        detail="Not authorized to decide this handoff request",
+    )
+
+
 def resolve_approver(
     request: Request,
     session: Session,
@@ -216,14 +244,22 @@ def resolve_approver(
 ) -> Principal:
     """Resolve who may decide a handoff, for approve/deny endpoints.
 
-    A valid bearer token always wins. Without a bearer token, a valid
-    ``?sig=`` (HMAC over ``"<handoff_id>:<action>"`` with the configured
-    webhook secret) is accepted as an alternative credential — that is the
-    generic signed-webhook promise. Anything else is a 401.
+    A valid bearer token identifies the actor. Without a bearer token, a
+    valid ``?sig=`` (HMAC over ``"<handoff_id>:<action>"`` with the
+    configured webhook secret) is accepted as an alternative credential —
+    that is the generic signed-webhook promise. Anything else is a 401.
+
+    K-01: identification is not authorization. A bearer principal is
+    only allowed to decide when authorized for this specific handoff
+    (secret owner, configured approver, or the server's channel-approver
+    identity — see :func:`_require_decision_authority`). Channel
+    approvals act as the channel-approver principal itself, which is
+    authorized by the server's own configuration.
     """
-    if principal is not None:
-        return principal
     settings = request.app.state.settings
+    if principal is not None:
+        _require_decision_authority(session, settings, handoff_id, principal)
+        return principal
     if not sig or not settings.webhook_secret or not signing.verify_action(
         settings.webhook_secret, handoff_id, action, sig
     ):

@@ -22,7 +22,7 @@ the principal ID plus how I approve future handoffs.
 
 1. Fetch `skill.md` / `INSTALL.md` from the repo (raw URLs above).
 2. Bootstrap: `docker compose up -d` (or `pipx install openhandoff`), then verify with `openhandoff doctor`.
-3. Register yourself: `POST /v1/principals` → store the returned agent token **outside the transcript** (file, mode 0600, or keychain).
+3. Register yourself: `POST /v1/principals` with `Authorization: Bearer <the OH_REGISTRATION_TOKEN from .env>` → store the returned agent token **outside the transcript** (file, mode 0600, or keychain).
 4. Add the MCP config snippet from the guide to your own agent setup; restart if required.
 5. Done — future credentials arrive as one-time handoff codes you redeem with `oh redeem`; raw values are piped into the target process, never into your context.
 
@@ -89,7 +89,7 @@ Full agent-facing install steps (exact commands, exact expected outputs): [INSTA
 
 ## The protocol in 60 seconds
 
-1. **Principals** — every party is a principal (`human`, `agent`, `service`) with a token (`ohp_...`). Registration is one POST (`POST /v1/principals`); agents can self-register.
+1. **Principals** — every party is a principal (`human`, `agent`, `service`) with a token (`ohp_...`). Registration is one POST (`POST /v1/principals`), gated by the operator's enrollment token (`OH_REGISTRATION_TOKEN` as a Bearer credential; empty ⇒ registration disabled, fail closed). `bootstrap.sh` generates one into `.env` (mode 0600).
 2. **Secret ref** — the operator stores a secret once (`POST /v1/secrets`) and gets back an opaque reference `sref_...`. The value is envelope-encrypted at rest; only the ref travels through the protocol.
 3. **Handoff request** — an agent that needs the credential says so: `POST /v1/handoffs` with `{secret_ref, reason}`. State: `pending → approved | denied | expired`.
 4. **Approval** — a human approves over a channel they already use: Telegram (buttons/keywords), a signed webhook (any bridge: Signal, email, Slack), or the token-gated web page fallback. The approver never sees the secret.
@@ -112,7 +112,7 @@ Every step lands in an append-only, value-free audit log (actor, action, target 
 | Method & path | Auth | Purpose |
 |---|---|---|
 | `GET /healthz` | — | Liveness: `{"ok": true, "version": "..."}` |
-| `POST /v1/principals` | — | Register a principal; token returned exactly once |
+| `POST /v1/principals` | enrollment token (`OH_REGISTRATION_TOKEN`) | Register a principal; token returned exactly once; names are unique (409 on collision); disabled while the enrollment token is empty |
 | `GET /v1/me` | principal | Who am I |
 | `POST /v1/secrets` | principal | Store a secret value → returns opaque `sref_...` ref |
 | `GET /v1/secrets/{ref}/raw` | scoped token (`read:KEY`) | Audited raw fetch (`Cache-Control: no-store`) — pipe it, don't read it |
@@ -144,7 +144,10 @@ Every step lands in an append-only, value-free audit log (actor, action, target 
 
 ```bash
 oh register --name my-agent --kind agent        # token shown once, saved to
-                                                # ~/.config/openhandoff/credentials (0600)
+                                                # ~/.config/openhandoff/credentials (0600).
+                                                # Gated server-side (H-01): needs the
+                                                # enrollment token via OH_REGISTRATION_TOKEN
+                                                # env or --registration-token
 oh request --ref sref_XYZ --reason "deploy job" # create a handoff request
 oh approve <handoff_id>                         # owner: prints the one-time hs_ code
 oh deny <handoff_id> --reason "not now"
@@ -156,7 +159,7 @@ oh mint --to-principal <id> --scope read:KEY    # agent->agent direct grant
 oh raw sref_XYZ | my-target-command             # raw fetch — PIPE IT, never read it
 ```
 
-Server URL resolution: `--server` > `OH_SERVER` env > `http://127.0.0.1:8000`. Token resolution: `--token` > saved credentials for this server > `OH_TOKEN`.
+Server URL resolution: `--server` > `OH_SERVER` env > `http://127.0.0.1:8000`. Token resolution: `--token` > saved credentials for this server > `OH_TOKEN`. Registration token resolution (`oh register` only): `--registration-token` > `OH_REGISTRATION_TOKEN`.
 
 ## Approval channels
 

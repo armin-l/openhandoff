@@ -8,6 +8,8 @@ from openhandoff.app import create_app
 from openhandoff.config import Settings
 from openhandoff.models import HandoffRequest, Principal, SecretRef
 
+from conftest import TEST_REGISTRATION_TOKEN
+
 DROP_TOKEN = "test-value-42"
 REQUESTER = "hermes-agent"
 
@@ -21,12 +23,18 @@ def make_drop_client(tmp_path, token=DROP_TOKEN, requester=REQUESTER):
         webhook_secret="whsec_test",
         owner_drop_token=token,
         drop_requester_name=requester,
+        registration_token=TEST_REGISTRATION_TOKEN,
     )
     return TestClient(create_app(settings))
 
 
 def register_requester(client, name=REQUESTER):
-    resp = client.post("/v1/principals", json={"name": name, "kind": "agent"})
+    # H-01: registration is gated by the server enrollment token.
+    resp = client.post(
+        "/v1/principals",
+        json={"name": name, "kind": "agent"},
+        headers={"Authorization": f"Bearer {TEST_REGISTRATION_TOKEN}"},
+    )
     assert resp.status_code == 200, resp.text
     return resp.json()
 

@@ -28,6 +28,7 @@ from html import escape
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import IntegrityError
 
 from .. import service
 from ..audit import AuditLog
@@ -40,6 +41,19 @@ router = APIRouter(tags=["owner-drop"])
 _audit = AuditLog()
 
 _MAX_VALUE = 65536
+
+
+class _PrincipalNameCollision(Exception):
+    """K-02/M-01: a principal name exists more than once (legacy data).
+
+    The drop flow refuses to act on an ambiguous identity instead of
+    crashing (``one_or_none()`` → 500 DoS) or silently picking a side.
+    """
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
 
 _FIELD_STYLE = (
     "width:100%;padding:.5rem;border-radius:6px;border:0;"
@@ -82,9 +96,40 @@ def _requester_missing_page(name: str) -> HTMLResponse:
     )
 
 
+def _name_collision_page(name: str) -> HTMLResponse:
+    """K-02/M-01: ambiguous principal name → refuse instead of guessing."""
+    return HTMLResponse(
+        _page(
+            "OpenHandoff — name collision",
+            "<h1>⚠️ Principal name collision</h1>"
+            "<p class='muted'>The principal name <code>"
+            f"{escape(name)}</code> exists more than once in this database. "
+            "The drop flow refuses to act on an ambiguous identity — clean "
+            "up the duplicate principal rows first.</p>",
+        ),
+        status_code=409,
+    )
+
+
+def _lookup_principal(session, name: str) -> Principal | None:
+    """Resolve a principal by name; duplicate names are a hard refusal.
+
+    M-01: ``one_or_none()`` on duplicated legacy rows raised
+    ``MultipleResultsFound`` (an unhandled 500 — a permanent drop-flow
+    DoS). Two rows with the same name now surface as a collision the
+    handlers turn into a clean 409.
+    """
+    rows = session.query(Principal).filter(Principal.name == name).limit(2).all()
+    if not rows:
+        return None
+    if len(rows) > 1:
+        raise _PrincipalNameCollision(name)
+    return rows[0]
+
+
 def _find_or_create_owner(session, name: str) -> Principal:
     """Owner identity the drop link acts as; token random, never disclosed."""
-    row = session.query(Principal).filter(Principal.name == name).one_or_none()
+    row = _lookup_principal(session, name)
     if row is not None:
         return row
     row = Principal(
@@ -93,12 +138,16 @@ def _find_or_create_owner(session, name: str) -> Principal:
         token_hash=hash_token(pysecrets.token_urlsafe(32)),
     )
     session.add(row)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Lost a race against a concurrent drop creating the same owner;
+        # the unique constraint on principals.name is the arbiter.
+        session.rollback()
+        row = _lookup_principal(session, name)
+        if row is None:
+            raise
     return row
-
-
-def _lookup_principal(session, name: str) -> Principal | None:
-    return session.query(Principal).filter(Principal.name == name).one_or_none()
 
 
 @router.get("/owner/drop", response_class=HTMLResponse)
@@ -109,6 +158,9 @@ def drop_form(request: Request, t: str = "") -> HTMLResponse:
     session = request.app.state.db.session()
     try:
         requester = _lookup_principal(session, settings.drop_requester_name)
+    except _PrincipalNameCollision as exc:
+        session.rollback()
+        return _name_collision_page(exc.name)
     finally:
         session.close()
     if requester is None:
@@ -206,6 +258,11 @@ async def drop_submit(request: Request) -> HTMLResponse:
             "requester_name": requester.name,
             "handoff_id": info["id"],
         }
+    except _PrincipalNameCollision as exc:
+        # K-02/M-01: ambiguous identity — refuse cleanly (409) instead of
+        # the broad-except 500 below.
+        session.rollback()
+        return _name_collision_page(exc.name)
     except Exception:  # noqa: BLE001 — never leak internals
         session.rollback()
         return HTMLResponse(

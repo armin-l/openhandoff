@@ -43,7 +43,7 @@ cd openhandoff
 [OK] bootstrap complete (docker)
 Next steps:
   Verify:              docker compose logs openhandoff   (or curl http://localhost:8000/healthz)
-  Register a principal: POST http://localhost:8000/v1/principals (see README.md)
+  Register a principal: POST http://localhost:8000/v1/principals with header "Authorization: Bearer <OH_REGISTRATION_TOKEN from .env>" (see README.md)
 ```
 
 Re-running is safe: an existing `.env` is never overwritten (you will see `[OK] .env already exists — master key present (not overwritten)`).
@@ -112,12 +112,13 @@ Interpretation:
 
 ## Step 4 — Register yourself as a principal (self-registration)
 
-**Transcript-safe path (recommended for agents):** write the response straight to a 0600 file so the token never appears in your context, then move it into the CLI credentials file:
+**Transcript-safe path (recommended for agents):** write the response straight to a 0600 file so the token never appears in your context, then move it into the CLI credentials file. Registration is gated (H-01): you need the enrollment token `OH_REGISTRATION_TOKEN` from the server's `.env` (`bootstrap.sh` generates it); without it the server answers 403 and creates nothing.
 
 ```bash
 mkdir -p ~/.config/openhandoff && umask 077
 curl -s -X POST "$SERVER/v1/principals" \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $OH_REGISTRATION_TOKEN" \
   -d '{"name": "my-agent", "kind": "agent"}' > ~/.config/openhandoff/registration.json
 chmod 600 ~/.config/openhandoff/registration.json
 ```
