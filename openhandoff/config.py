@@ -28,7 +28,10 @@ Owner drop page (optional, see bridges/ownerdrop.py):
     OH_DROP_REQUESTER_NAME   Principal name the drop page creates requests
                                 for (default hermes-agent)
     OH_DROP_OWNER_NAME       Principal name secrets are stored under
-                                (default owner)
+                            (default owner)
+    OH_CLIENT_PUBKEY_JWK_FILE  Path to an RSA public JWK file. When set, the
+                            drop page encrypts the secret client-side
+                            (RSA-OAEP) so only ciphertext is submitted.
 
 Either OH_MASTER_KEY or OH_MASTER_KEY_FILE must be set, not both.
 """
@@ -115,6 +118,11 @@ class Settings:
     # Interactive API docs (/docs, /openapi.json) are OFF by default so a
     # publicly reachable instance does not advertise its full API surface.
     enable_docs: bool = False
+    # Optional client-side encryption for the owner drop page. Path to a JWK
+    # file (RSA public key). When set and valid, the drop page encrypts the
+    # secret in the browser (RSA-OAEP) before submit so only ciphertext
+    # travels; the matching private key never leaves the receiver. Off when empty.
+    client_pubkey_jwk_file: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -168,4 +176,5 @@ class Settings:
             drop_requester_name=(env.get("OH_DROP_REQUESTER_NAME") or "hermes-agent").strip(),
             drop_owner_name=(env.get("OH_DROP_OWNER_NAME") or "owner").strip(),
             enable_docs=(env.get("OH_ENABLE_DOCS") or "").strip().lower() in _TRUTHY,
+            client_pubkey_jwk_file=(env.get("OH_CLIENT_PUBKEY_JWK_FILE") or "").strip(),
         )
