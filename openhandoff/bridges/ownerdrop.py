@@ -44,8 +44,8 @@ _audit = AuditLog()
 _MAX_VALUE = 65536
 
 _FIELD_STYLE = (
-    "width:100%;padding:.5rem;border-radius:6px;border:0;"
-    "background:#0f172a;color:#e2e8f0;box-sizing:border-box"
+    "width:100%;padding:.5rem;border-radius:6px;border:1px solid #ccc;"
+    "background:#fff;color:#000;box-sizing:border-box"
 )
 
 _LINK_STYLE = (
@@ -167,7 +167,7 @@ function toBase64(bytes) {
 
 function setStatus(msg, isError) {
   statusEl.textContent = msg;
-  statusEl.style.color = isError ? '#f87171' : '#4ade80';
+  statusEl.style.color = isError ? '#000' : '#666';
 }
 
 async function importKey() {

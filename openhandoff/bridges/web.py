@@ -24,15 +24,17 @@ from ..models import HandoffRequest, Principal, SecretRef
 router = APIRouter(tags=["web-approval"])
 
 _STYLE = (
-    "body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;"
+    "body{font-family:system-ui,sans-serif;background:#fff;color:#000;"
     "display:flex;justify-content:center;padding:3rem 1rem}"
-    ".card{background:#1e293b;border-radius:12px;padding:2rem;max-width:32rem;"
-    "width:100%}h1{font-size:1.3rem;margin-top:0}dl{margin:1rem 0}"
-    "dt{color:#94a3b8;font-size:.85rem}dd{margin:0 0 .6rem;font-weight:600;"
-    "word-break:break-all}button{border:0;border-radius:8px;padding:.7rem 1.4rem;"
-    "font-size:1rem;cursor:pointer;margin-right:.6rem}"
-    ".approve{background:#16a34a;color:#fff}.deny{background:#dc2626;color:#fff}"
-    ".muted{color:#94a3b8;font-size:.85rem}"
+    ".card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:2rem;"
+    "max-width:32rem;width:100%}h1{font-size:1.3rem;margin-top:0}dl{margin:1rem 0}"
+    "dt{color:#666;font-size:.85rem}dd{margin:0 0 .6rem;font-weight:600;"
+    "word-break:break-all}button{border:1px solid #000;border-radius:6px;"
+    "padding:.7rem 1.4rem;font-size:1rem;cursor:pointer;margin-right:.6rem;"
+    "background:#fff;color:#000}"
+    ".approve{background:#000;color:#fff}"
+    ".deny{background:#fff;color:#000;border-color:#999}"
+    ".muted{color:#666;font-size:.85rem}"
 )
 
 
