@@ -414,8 +414,22 @@ def _print_json(data: Any) -> None:
 
 
 def cmd_register(args: Any, server: str) -> int:
+    # H-01: the server gates registration with its enrollment token
+    # (OH_REGISTRATION_TOKEN in the server's .env). Fail fast with a
+    # clear message instead of a confusing 401/403 round-trip.
+    enrollment = (
+        getattr(args, "registration_token", None)
+        or os.environ.get("OH_REGISTRATION_TOKEN")
+        or ""
+    ).strip()
+    if not enrollment:
+        raise CliError(
+            "no registration token — pass --registration-token or set "
+            "OH_REGISTRATION_TOKEN (the server's enrollment token, see "
+            "the server's .env)"
+        )
     resp = _api(
-        server, None, "POST", "/v1/principals",
+        server, enrollment, "POST", "/v1/principals",
         json_body={"name": args.name, "kind": args.kind},
     )
     data = resp.json()
@@ -584,6 +598,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--kind", required=True, choices=["human", "agent", "service"],
         help="principal kind",
+    )
+    p.add_argument(
+        "--registration-token", default=None,
+        help="server enrollment token (default: $OH_REGISTRATION_TOKEN; "
+             "required — registration is gated server-side, see H-01)",
     )
 
     p = subcommands.add_parser(

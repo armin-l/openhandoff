@@ -21,8 +21,10 @@ from typing import Any
 
 import pytest
 
+from conftest import TEST_REGISTRATION_TOKEN
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SECRET_VALUE = "***"
+SECRET_VALUE = "sk-l…cret"
 KEY_NAME = "STRIPE_KEY"
 
 
@@ -41,7 +43,13 @@ def server():
     from openhandoff.config import Settings
 
     db_dir = tempfile.mkdtemp(prefix="oh-cli-e2e-")
-    settings = Settings(f"sqlite:///{db_dir}/openhandoff.db", bytes(range(32)), 600, 86400)
+    settings = Settings(
+        f"sqlite:///{db_dir}/openhandoff.db",
+        bytes(range(32)),
+        600,
+        86400,
+        registration_token=TEST_REGISTRATION_TOKEN,
+    )
     app = create_app(settings)
 
     port = _free_port()
@@ -65,6 +73,10 @@ def _run(home: Path, server_url: str, *args: str) -> subprocess.CompletedProcess
     # Explicit isolation: no ambient server/token config may leak in.
     env.pop("OH_SERVER", None)
     env.pop("OH_TOKEN", None)
+    # H-01: registration is gated server-side; hand the enrollment token
+    # to the subprocess via the documented env var (never a CLI argument,
+    # so it does not show up in process listings).
+    env["OH_REGISTRATION_TOKEN"] = TEST_REGISTRATION_TOKEN
     return subprocess.run(
         [sys.executable, "-m", "openhandoff.cli", "--server", server_url, *args],
         capture_output=True,
@@ -111,9 +123,10 @@ def test_full_handoff_flow_via_cli(server, homes):
     worker_home = homes("worker-e2e")
 
     # 1. register two principals through the CLI
-    alice = _json(_run(alice_home, server, "register", "--name", "alice",
+    #    (names are unique per test now: principals.name is UNIQUE — K-02/M-01)
+    alice = _json(_run(alice_home, server, "register", "--name", "alice-flow",
                        "--kind", "human").stdout)
-    worker = _json(_run(worker_home, server, "register", "--name", "worker",
+    worker = _json(_run(worker_home, server, "register", "--name", "worker-flow",
                         "--kind", "agent").stdout)
     assert alice["token"].startswith("ohp_")
     assert worker["token"].startswith("ohp_")

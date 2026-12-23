@@ -30,6 +30,14 @@ Owner drop page (optional, see bridges/ownerdrop.py):
     OH_DROP_OWNER_NAME       Principal name secrets are stored under
                                 (default owner)
 
+Principal registration (security — see SECURITY_AUDIT.md H-01/K-02):
+    OH_REGISTRATION_TOKEN    Enrollment token gating POST /v1/principals.
+                                Empty (default) => registration is DISABLED
+                                (fail closed). Set a high-entropy value and
+                                hand it out to principals that may enroll;
+                                the CLI reads it from --registration-token
+                                or the OH_REGISTRATION_TOKEN env var.
+
 Either OH_MASTER_KEY or OH_MASTER_KEY_FILE must be set, not both.
 """
 
@@ -115,6 +123,9 @@ class Settings:
     # Interactive API docs (/docs, /openapi.json) are OFF by default so a
     # publicly reachable instance does not advertise its full API surface.
     enable_docs: bool = False
+    # Principal registration gate (H-01/K-02): empty => registration is
+    # disabled (fail closed). repr=False — this is an enrollment credential.
+    registration_token: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -168,4 +179,5 @@ class Settings:
             drop_requester_name=(env.get("OH_DROP_REQUESTER_NAME") or "hermes-agent").strip(),
             drop_owner_name=(env.get("OH_DROP_OWNER_NAME") or "owner").strip(),
             enable_docs=(env.get("OH_ENABLE_DOCS") or "").strip().lower() in _TRUTHY,
+            registration_token=(env.get("OH_REGISTRATION_TOKEN") or "").strip(),
         )

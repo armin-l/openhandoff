@@ -9,6 +9,9 @@ from openhandoff.app import create_app
 from openhandoff.config import Settings
 
 TEST_MASTER = bytes(range(32))
+# Test fixture enrollment token — mirrors the server-side registration
+# gate (Settings.registration_token / OH_REGISTRATION_TOKEN, H-01 fix).
+TEST_REGISTRATION_TOKEN = "test-registration-token"
 
 
 @pytest.fixture
@@ -16,12 +19,18 @@ def make_client(tmp_path):
     """Factory producing fresh app/client instances with isolated state."""
     clients = []
 
-    def _make(code_ttl=600, token_ttl=86400, master=TEST_MASTER):
+    def _make(
+        code_ttl=600,
+        token_ttl=86400,
+        master=TEST_MASTER,
+        registration_token=TEST_REGISTRATION_TOKEN,
+    ):
         settings = Settings(
             f"sqlite:///{tmp_path / 'openhandoff-test.db'}",
             master,
             code_ttl,
             token_ttl,
+            registration_token=registration_token,
         )
         client = TestClient(create_app(settings))
         clients.append(client)
@@ -38,8 +47,17 @@ def client(make_client):
 
 
 def register(client, name: str, kind: str = "agent") -> dict:
-    """Register a principal and return its body (incl. one-time token)."""
-    resp = client.post("/v1/principals", json={"name": name, "kind": kind})
+    """Register a principal and return its body (incl. one-time token).
+
+    Sends the server's registration token (H-01 enrollment gate). Tests
+    that need different gate behaviour (wrong token, registration
+    disabled) post to /v1/principals directly.
+    """
+    resp = client.post(
+        "/v1/principals",
+        json={"name": name, "kind": kind},
+        headers={"Authorization": f"Bearer {TEST_REGISTRATION_TOKEN}"},
+    )
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["token"].startswith(("ohp_",))

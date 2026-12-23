@@ -26,7 +26,10 @@ class Principal(Base):
     __tablename__ = "principals"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Unique: prevents duplicate principal names (K-02 name squatting and
+    # the M-01 one_or_none() 500). A second registration of an existing
+    # name is rejected with 409 at the API layer (see api/principals.py).
+    name: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)  # human|agent|service
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
